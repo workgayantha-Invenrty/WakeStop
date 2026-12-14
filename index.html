@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
 <style>
 :root{--ink:#14213d;--mut:#667089;--line:#e4e7ef;--mist:#f2f4f9;--blue:#2b32d6;--coral:#ff5a3c;--sheet:200px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -14,7 +17,8 @@ button,input{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 [hidden]{display:none!important}
 button svg,#search svg,#alarm svg,#me svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#map{position:absolute;inset:0}
+#map{position:absolute;inset:0;background:#eaf3fc}
+.bluetile{filter:sepia(.55) hue-rotate(172deg) saturate(1.5) brightness(1.04)}
 .leaflet-bottom{bottom:var(--sheet)}
 #top{position:absolute;z-index:1000;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px)}
 #search{display:flex;align-items:center;gap:10px;background:#fff;border-radius:28px;padding:0 8px 0 18px;height:54px;box-shadow:0 3px 14px #14213d2e}
@@ -159,8 +163,15 @@ let routes=[],sel=0,via=null,pickVia=false,loading=false,seq=0;
 let stations=null,rail=null,ac,alarmT=null,poll=null,toastT=null;
 
 const map=L.map('map',{zoomControl:false}).setView([7.6,80.7],8);
-let baseLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri, OpenStreetMap contributors'}).addTo(map),tileErr=0;
-baseLayer.on('tileerror',()=>{if(++tileErr===6){map.removeLayer(baseLayer);baseLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map)}});
+let baseLayer,fell=false;
+function esriMap(){if(fell)return;fell=true;try{if(baseLayer)map.removeLayer(baseLayer)}catch(e){}
+ baseLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri, OpenStreetMap contributors'}).addTo(map)}
+try{
+ if(!window.maplibregl||!L.maplibreGL)throw 0;
+ baseLayer=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attribution:'© OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors'}).addTo(map);
+ const gl=baseLayer.getMaplibreMap();
+ gl.on('error',()=>{if(!gl.isStyleLoaded())esriMap()});
+}catch(e){esriMap()}
 const lineLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),stationLayer=L.layerGroup().addTo(map);
 
 function hav(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}

@@ -33,13 +33,26 @@ jobs:
       - name: Permissions and background service
         run: python3 native/patch_manifest.py
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Set version code
+        run: sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+      - name: Build release APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "Missing secrets KEYSTORE_B64 / KEYSTORE_PASSWORD"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > release.jks
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          $BT/apksigner sign --ks release.jks --ks-key-alias wakestop --ks-pass env:KEYSTORE_PASSWORD --out WakeStop.apk aligned.apk
+          $BT/apksigner verify --print-certs WakeStop.apk
+          rm -f release.jks
       - uses: actions/upload-artifact@v4
         with:
           name: WakeStop-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk WakeStop.apk
+          path: WakeStop.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:

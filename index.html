@@ -159,7 +159,8 @@ let routes=[],sel=0,via=null,pickVia=false,loading=false,seq=0;
 let stations=null,rail=null,ac,alarmT=null,poll=null,toastT=null;
 
 const map=L.map('map',{zoomControl:false}).setView([7.6,80.7],8);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+let baseLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri, OpenStreetMap contributors'}).addTo(map),tileErr=0;
+baseLayer.on('tileerror',()=>{if(++tileErr===6){map.removeLayer(baseLayer);baseLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map)}});
 const lineLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),stationLayer=L.layerGroup().addTo(map);
 
 function hav(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}

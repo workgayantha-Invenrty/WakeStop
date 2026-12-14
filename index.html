@@ -30,7 +30,7 @@ button svg,#search svg,#alarm svg,#me svg{width:22px;height:22px;fill:none;strok
 #results small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #results p{margin:0;padding:16px 18px;color:var(--mut)}
 #locate{position:absolute;z-index:999;right:14px;bottom:calc(var(--sheet) + 26px);width:50px;height:50px;border-radius:50%;background:#fff;display:grid;place-items:center;color:var(--blue);box-shadow:0 3px 12px #14213d33}
-#sheet{position:absolute;z-index:1000;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -4px 24px #14213d26;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 16px);max-height:70vh;overflow-y:auto}
+#sheet{position:absolute;z-index:1000;left:0;right:0;bottom:var(--adh,0px);background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -4px 24px #14213d26;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 16px);max-height:70vh;overflow-y:auto}
 #grip{display:block;width:100%;height:24px}
 #grip::after{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#cfd4e0;margin:auto}
 #modes{display:grid;grid-template-columns:repeat(4,1fr);background:var(--mist);border-radius:16px;padding:4px;margin-bottom:14px}
@@ -217,7 +217,7 @@ function railPath(ways,from,to,used=new Set()){
 }
 
 function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)}
-function fit(){const h=$('sheet').offsetHeight;document.documentElement.style.setProperty('--sheet',h+'px');return h}
+function fit(){const ad=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--adh'))||0,h=$('sheet').offsetHeight+ad;document.documentElement.style.setProperty('--sheet',h+'px');return h}
 new ResizeObserver(fit).observe($('sheet'));
 function frame(pts){if(pts.length)map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[36,110],paddingBottomRight:[36,fit()+30],maxZoom:15})}
 
@@ -534,8 +534,10 @@ getPos().then(ll=>{showMe(ll);if(!dest&&!trip)map.setView(ll,13)}).catch(()=>{})
 // Replace AD_UNIT with your real banner ad unit ID (ca-app-pub-.../...) and set AD_TEST=false when ready.
 const AD_UNIT='ca-app-pub-3940256099942544/6300978111',AD_TEST=true;
 const AM=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.AdMob;
-async function adShow(){if(!AM)return;try{await AM.initialize({initializeForTesting:AD_TEST});await AM.showBanner({adId:AD_UNIT,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:AD_TEST})}catch(e){}}
-async function adHide(){if(!AM)return;try{await AM.hideBanner()}catch(e){}}
+function setAd(h){document.documentElement.style.setProperty('--adh',(h||0)+'px');try{fit()}catch(e){}}
+if(AM&&AM.addListener){try{AM.addListener('bannerAdSizeChanged',i=>setAd(i&&i.height))}catch(e){}}
+async function adShow(){if(!AM)return;try{await AM.initialize({initializeForTesting:AD_TEST});await AM.showBanner({adId:AD_UNIT,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:AD_TEST});setAd(60)}catch(e){setAd(0)}}
+async function adHide(){if(!AM)return;try{await AM.hideBanner()}catch(e){}setAd(0)}
 setTimeout(adShow,1500);
 </script>
 </body>

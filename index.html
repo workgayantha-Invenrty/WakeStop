@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WakeStop</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+:root{--ink:#14213d;--mut:#667089;--line:#e4e7ef;--mist:#f2f4f9;--blue:#2b32d6;--coral:#ff5a3c;--sheet:200px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font-family:Roboto,system-ui,sans-serif;color:var(--ink);background:#e9eef2}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+[hidden]{display:none!important}
+button svg,#search svg,#alarm svg,#me svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#map{position:absolute;inset:0}
+.leaflet-bottom{bottom:var(--sheet)}
+#top{position:absolute;z-index:1000;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px)}
+#search{display:flex;align-items:center;gap:10px;background:#fff;border-radius:28px;padding:0 8px 0 18px;height:54px;box-shadow:0 3px 14px #14213d2e}
+#q{flex:1;min-width:0;border:0;outline:0;font-size:17px;background:none}
+#clear{width:40px;height:40px;display:grid;place-items:center;color:var(--mut)}
+#results{margin-top:8px;background:#fff;border-radius:18px;box-shadow:0 8px 24px #14213d33;max-height:50vh;overflow:auto}
+#results button{display:block;width:100%;text-align:left;padding:13px 18px;border-bottom:1px solid var(--line)}
+#results b{display:block;font-weight:600}
+#results small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#results p{margin:0;padding:16px 18px;color:var(--mut)}
+#locate{position:absolute;z-index:999;right:14px;bottom:calc(var(--sheet) + 26px);width:50px;height:50px;border-radius:50%;background:#fff;display:grid;place-items:center;color:var(--blue);box-shadow:0 3px 12px #14213d33}
+#sheet{position:absolute;z-index:1000;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -4px 24px #14213d26;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 16px);max-height:70vh;overflow-y:auto}
+#grip{display:block;width:100%;height:24px}
+#grip::after{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#cfd4e0;margin:auto}
+#modes{display:grid;grid-template-columns:repeat(4,1fr);background:var(--mist);border-radius:16px;padding:4px;margin-bottom:14px}
+#modes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:12px;font-size:13px;color:var(--mut)}
+#modes button.on{background:var(--ink);color:#fff}
+h2{font-size:21px;margin:0;line-height:1.3}
+.sub{margin:3px 0 0;color:var(--mut);font-size:14px;line-height:1.45}
+#info{display:flex;align-items:baseline;gap:8px;margin-top:12px;flex-wrap:wrap}
+#info b{font-size:24px;color:var(--blue)}
+#info span{color:var(--mut)}
+.link{color:var(--blue);font-weight:600;font-size:14px;padding:8px 0}
+.field{margin:12px 0 8px;font-size:15px;font-weight:600}
+.pick{display:flex;gap:6px}
+.pick button{flex:1;padding:10px 0;border-radius:22px;border:1.5px solid var(--line);font-size:14px;white-space:nowrap}
+.pick button.on{border-color:var(--blue);background:#eceefe;color:var(--blue);font-weight:700}
+.row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 0;border-bottom:1px solid var(--line)}
+.row span{flex:1;min-width:0}
+.row small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.on{color:var(--blue)}
+.main{display:block;width:100%;height:54px;margin-top:14px;border-radius:27px;background:var(--blue);color:#fff;font-size:18px;font-weight:700}
+.main.quiet{background:var(--mist);color:var(--ink)}
+.main:disabled{opacity:.5}
+#sheet.min .more{display:none}
+#recent{margin-top:8px}
+#left{font-size:52px;font-weight:800;line-height:1.1;letter-spacing:-1px}
+#track{position:relative;height:40px;margin:10px 14px 4px}
+#track i{position:absolute;left:0;top:17px;height:6px;border-radius:3px;background:var(--line);width:100%}
+#track #done{background:var(--blue);width:0;transition:width .8s}
+#me{position:absolute;top:4px;width:32px;height:32px;margin-left:-16px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;left:0;transition:left .8s;border:3px solid #fff;box-shadow:0 2px 8px #0004}
+#me svg{width:17px;height:17px}
+#track em{position:absolute;right:-9px;top:11px;width:18px;height:18px;border-radius:50%;background:#fff;border:5px solid var(--coral)}
+.shade{position:fixed;inset:0;z-index:2000;background:#14213d80;display:flex;align-items:flex-end}
+.dialog{width:100%;background:#fff;border-radius:24px 24px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 18px)}
+#toast{position:fixed;z-index:3000;left:20px;right:20px;top:calc(env(safe-area-inset-top,0px) + 76px);background:var(--ink);color:#fff;padding:13px 16px;border-radius:14px;text-align:center;font-size:14px}
+#alarm{position:fixed;inset:0;z-index:5000;background:var(--coral);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:14vh 24px calc(env(safe-area-inset-bottom,0px) + 32px)}
+#alarm svg{width:96px;height:96px;animation:ring .5s ease-in-out infinite alternate;transform-origin:50% 0}
+@keyframes ring{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#alarm h1{font-size:40px;line-height:1.2;margin:0 0 10px}
+#alarm p{font-size:20px;margin:0}
+#ok{width:100%;height:76px;border-radius:38px;background:#fff;color:#c4321a;font-size:24px;font-weight:800}
+.bubble{position:absolute;transform:translate(-50%,-115%);white-space:nowrap;background:#fff;border-radius:10px;padding:6px 10px;box-shadow:0 3px 10px #14213d40;font:600 13px/1.3 Roboto,system-ui,sans-serif;color:var(--ink);text-align:center}
+.bubble small{display:block;font-weight:400;color:var(--mut)}
+.bubble.on{background:var(--blue);color:#fff;z-index:2}
+.bubble.on small{color:#dfe2ff}
+.pin{width:34px;height:42px;stroke-width:2;filter:drop-shadow(0 3px 3px #0005)}
+.stn{font-size:12px;font-weight:600;border:0;box-shadow:0 1px 5px #0003}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+ <div id="search">
+  <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+  <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Where do you get off?">
+  <button id="clear" aria-label="Clear" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+ </div>
+ <div id="results" hidden></div>
+</div>
+<button id="locate" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg></button>
+
+<div id="sheet">
+ <button id="grip" aria-label="Show or hide options"></button>
+ <div id="plan">
+  <div id="modes"></div>
+  <div id="empty">
+   <h2>Sleep on the way. We'll wake you.</h2>
+   <p class="sub">Search for your stop above, or tap it on the map.</p>
+   <div id="recent"></div>
+  </div>
+  <div id="chosen" hidden>
+   <h2 id="title"></h2>
+   <p class="sub" id="note"></p>
+   <div id="info"></div>
+   <p class="sub" id="hint"></p>
+   <div class="more">
+    <button class="link" id="viab">My road isn't shown</button>
+    <div class="field">Wake me this far before</div>
+    <div class="pick" id="dist"></div>
+    <button class="row" id="soundrow"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Alarm sound<small id="sn"></small></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+   </div>
+   <button class="main" id="go">Start trip</button>
+  </div>
+ </div>
+ <div id="trip" hidden>
+  <div id="left">…</div>
+  <p class="sub" id="to"></p>
+  <div id="track"><i></i><i id="done"></i><em></em><span id="me"></span></div>
+  <h2 id="state"></h2>
+  <p class="sub" id="before"></p>
+  <button class="main quiet" id="stop">End trip</button>
+ </div>
+</div>
+
+<div class="shade" id="sounds" hidden><div class="dialog">
+ <h2>Alarm sound</h2>
+ <button class="row" id="sdef"><span>Phone default<small>Your usual alarm tone</small></span></button>
+ <button class="row" id="stone"><span>Phone tones<small>Pick another tone on this phone</small></span></button>
+ <button class="row" id="sfile"><span>My own audio<small>A song or recording you like</small></span></button>
+ <button class="row" id="test"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg><span>Play it now</span></button>
+ <button class="main" id="sdone">Done</button>
+</div></div>
+<div class="shade" id="ask" hidden><div class="dialog">
+ <h2 id="asktext"></h2>
+ <button class="main" id="yes">Start anyway</button>
+ <button class="main quiet" id="no">Go back</button>
+</div></div>
+<div id="toast" role="status" hidden></div>
+<div id="alarm" hidden>
+ <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4"/></svg>
+ <div><h1>Wake up!<br>Your stop is near</h1><p id="atext"></p></div>
+ <button id="ok">Stop alarm</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const G=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.Geolocation;
+const A=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.AlarmSound;
+const icon=d=>'<svg viewBox="0 0 24 24">'+d+'</svg>';
+const VH={
+ bus:{n:'Bus',d:2000,i:icon('<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 21v-3M16 21v-3M8.5 14.5h.01M15.5 14.5h.01"/>')},
+ train:{n:'Train',d:3000,i:icon('<rect x="6" y="3" width="12" height="14" rx="4"/><path d="M6 10h12M9 13.5h.01M15 13.5h.01M9 17l-3 4M15 17l3 4"/>')},
+ tuk:{n:'Tuk',d:500,i:icon('<path d="M3 17V9a5 5 0 0 1 5-5h6l5 8 2 2v3h-2M3 17h2M9 17h6M13 4v8H3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>')},
+ car:{n:'Car',d:1000,i:icon('<path d="M3 16v-4l3-6h12l3 6v4H3ZM3 12h18M6 16v3M18 16v3"/>')}
+};
+let veh=load('bh_veh','bus');if(!VH[veh])veh='bus';
+let before=VH[veh].d,dest=null,station=null,trip=false,total=0,me=null;
+let routes=[],sel=0,via=null,pickVia=false,loading=false,seq=0;
+let stations=null,rail=null,ac,alarmT=null,poll=null,toastT=null;
+
+const map=L.map('map',{zoomControl:false}).setView([7.6,80.7],8);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+const lineLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),stationLayer=L.layerGroup().addTo(map);
+
+function hav(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const fmt=d=>d>=1000?(d/1000).toFixed(d<100000?1:0)+' km':Math.round(d)+' m';
+const time=m=>m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min';
+const pathLen=p=>p.reduce((t,x,i)=>i?t+hav(p[i-1],x):0,0);
+// distance in metres from point q to segment a-b, and position t (0..1) along it
+function segDist(q,a,b){
+ const kx=111320*Math.cos(q[0]*Math.PI/180),ky=110540;
+ const ax=(a[1]-q[1])*kx,ay=(a[0]-q[0])*ky,dx=(b[1]-a[1])*kx,dy=(b[0]-a[0])*ky,len=dx*dx+dy*dy;
+ const t=len?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/len)):0;
+ return{d:Math.hypot(ax+t*dx,ay+t*dy),t};
+}
+// true if nearly all of path p runs beside path o
+function sameRoute(p,o){
+ let near=0;const N=40;
+ for(let k=0;k<N;k++){const q=p[Math.floor(k*(p.length-1)/(N-1))];for(let i=1;i<o.length;i++)if(segDist(q,o[i-1],o[i]).d<300){near++;break}}
+ return near>=N*.9;
+}
+function decode6(str){
+ const out=[];let i=0,y=0,x=0;
+ const num=()=>{let r=0,sh=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);return r&1?~(r>>1):r>>1};
+ while(i<str.length){y+=num();x+=num();out.push([y/1e6,x/1e6])}
+ return out;
+}
+// shortest path over the rail lines; edges already in "used" cost more, to find other ways
+function railPath(ways,from,to,used=new Set()){
+ const nodes=new Map();
+ const node=p=>{const k=p[0]+','+p[1];let n=nodes.get(k);if(!n){n={k,p,e:[],d:Infinity,prev:null};nodes.set(k,n)}return n};
+ for(const w of ways)for(let i=1;i<w.length;i++){const a=node(w[i-1]),b=node(w[i]),d=hav(a.p,b.p)*(used.has(a.k+'|'+b.k)||used.has(b.k+'|'+a.k)?4:1);a.e.push([b,d]);b.e.push([a,d])}
+ const near=q=>{let best=null,bd=Infinity;for(const n of nodes.values()){const d=hav(q,n.p);if(d<bd){bd=d;best=n}}return[best,bd]};
+ const [s0,sd]=near(from),[t,td]=near(to),heap=[];
+ const push=(d,n)=>{let i=heap.push([d,n])-1;while(i){const u=(i-1)>>1;if(heap[u][0]<=heap[i][0])break;[heap[u],heap[i]]=[heap[i],heap[u]];i=u}};
+ const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){let c=2*i+1;if(c>=heap.length)break;if(c+1<heap.length&&heap[c+1][0]<heap[c][0])c++;if(heap[i][0]<=heap[c][0])break;[heap[i],heap[c]]=[heap[c],heap[i]];i=c}}return top};
+ s0.d=0;push(0,s0);
+ while(heap.length){
+  const [d,n]=pop();if(n===t)break;if(d>n.d)continue;
+  for(const [m,w] of n.e)if(d+w<m.d){m.d=d+w;m.prev=n;push(m.d,m)}
+ }
+ let path=null;
+ if(t.d<Infinity){path=[];for(let n=t;n;n=n.prev)path.unshift(n.p)}
+ return{path,startGap:sd,destGap:td};
+}
+
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)}
+function fit(){const h=$('sheet').offsetHeight;document.documentElement.style.setProperty('--sheet',h+'px');return h}
+new ResizeObserver(fit).observe($('sheet'));
+function frame(pts){if(pts.length)map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[36,110],paddingBottomRight:[36,fit()+30],maxZoom:15})}
+
+// ---------- location ----------
+let meDot=null;
+function showMe(ll){me=ll;if(meDot)meDot.setLatLng(ll);else meDot=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map)}
+async function getPos(){
+ if(G){await G.requestPermissions().catch(()=>{});const p=await G.getCurrentPosition({enableHighAccuracy:true,timeout:15000});return[p.coords.latitude,p.coords.longitude]}
+ return new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),no,{enableHighAccuracy:true,timeout:15000}));
+}
+$('locate').onclick=async()=>{
+ try{const ll=await getPos(),first=!me;showMe(ll);map.setView(ll,15);if(first&&dest&&!trip)update()}
+ catch(e){toast('Turn on GPS and allow location to see where you are')}
+};
+
+// ---------- railway data ----------
+async function overpass(q){
+ for(const url of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent('[out:json][timeout:60];'+q)});
+   const j=await r.json();if(j.elements.length)return j.elements}catch(e){}
+ }
+ throw new Error('overpass');
+}
+const BOX='(5.8,79.5,9.9,82.0)';
+async function loadStations(){
+ if(stations)return stations;
+ stations=load('bh_stations',null);
+ if(!stations){
+  const el=await overpass('node["railway"~"^(station|halt)$"]'+BOX+';out;');
+  stations=el.map(e=>({n:(e.tags['name:en']||e.tags.name||'').replace(/\s*(railway )?(station|halt)$/i,''),lat:e.lat,lng:e.lon})).filter(s=>s.n);
+  save('bh_stations',stations);
+ }
+ return stations;
+}
+async function loadRail(){
+ if(rail)return rail;
+ rail=load('bh_rail',null);
+ if(!rail){
+  const el=await overpass('way["railway"="rail"]'+BOX+';out geom;');
+  rail=el.filter(w=>w.geometry).map(w=>w.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)]));
+  save('bh_rail',rail);
+ }
+ return rail;
+}
+const nearest=p=>stations.reduce((b,s)=>{const d=hav(p,[s.lat,s.lng]);return!b||d<b.d?{s,d}:b},null);
+function drawStations(){
+ stationLayer.clearLayers();
+ if(veh!=='train'||!stations||map.getZoom()<10)return;
+ const view=map.getBounds().pad(.2),names=map.getZoom()>=12;
+ stations.filter(s=>view.contains([s.lat,s.lng])).forEach(s=>{
+  const m=L.circleMarker([s.lat,s.lng],{radius:6,color:'#7b2cbf',weight:3,fillColor:'#fff',fillOpacity:1,bubblingMouseEvents:false}).addTo(stationLayer);
+  if(names)m.bindTooltip(s.n,{permanent:true,direction:'right',className:'stn'});
+  m.on('click',()=>{if(!trip){via=null;setDest({lat:s.lat,lng:s.lng,name:s.n+' station'})}});
+ });
+}
+map.on('moveend',drawStations);
+
+// ---------- destination ----------
+const target=()=>veh==='train'&&station?{lat:station.lat,lng:station.lng,name:station.n+' station'}:dest;
+const PIN='<svg class="pin" viewBox="0 0 34 42" style="width:34px;height:42px;stroke:#fff;fill:#ff5a3c"><path d="M17 40S3 25 3 16a14 14 0 0 1 28 0c0 9-14 24-14 24Z"/><circle cx="17" cy="16" r="5" style="fill:#fff"/></svg>';
+function drawPins(){
+ pinLayer.clearLayers();if(!dest)return;
+ const t=target();
+ L.marker([t.lat,t.lng],{icon:L.divIcon({html:PIN,className:'',iconSize:[34,42],iconAnchor:[17,40]}),interactive:false}).addTo(pinLayer);
+ if(hav([t.lat,t.lng],[dest.lat,dest.lng])>300){
+  L.polyline([[t.lat,t.lng],[dest.lat,dest.lng]],{color:'#667089',weight:2,dashArray:'4 6',interactive:false}).addTo(pinLayer);
+  L.circleMarker([dest.lat,dest.lng],{radius:6,color:'#fff',weight:2,fillColor:'#667089',fillOpacity:1,interactive:false}).addTo(pinLayer);
+ }
+ if(via&&!trip)L.circleMarker(via,{radius:8,color:'#fff',weight:3,fillColor:'#f5a623',fillOpacity:1,interactive:false}).addTo(pinLayer);
+}
+function setDest(d){
+ dest=d;$('q').value=d.name;$('clear').hidden=false;$('results').hidden=true;
+ $('empty').hidden=true;$('chosen').hidden=false;$('sheet').classList.remove('min');
+ update();
+}
+function clearDest(){
+ seq++;dest=station=via=null;routes=[];loading=pickVia=false;
+ lineLayer.clearLayers();pinLayer.clearLayers();
+ $('q').value='';$('clear').hidden=true;$('results').hidden=true;$('chosen').hidden=true;$('empty').hidden=false;drawRecent();
+}
+async function update(){
+ if(trip||!dest)return;
+ const my=++seq;routes=[];sel=0;station=null;loading=true;
+ lineLayer.clearLayers();drawPins();
+ $('title').textContent=dest.name;$('note').textContent='';$('info').textContent='';$('hint').textContent=veh==='train'?'Finding your station…':'Finding routes…';
+ $('viab').textContent=via?'Remove the town I added':'My road isn\'t shown';$('viab').hidden=veh==='train';
+ $('go').disabled=true;
+ try{
+  if(veh==='train'){
+   await loadStations();if(my!==seq)return;
+   const n=nearest([dest.lat,dest.lng]);station=n.s;
+   $('title').textContent='Get off at '+station.n+' station';
+   $('note').textContent=n.d>300?'No station at '+dest.name+'. '+station.n+' is the nearest, '+fmt(n.d)+' away.':'';
+   drawPins();drawStations();
+  }
+  if(!me){const ll=await getPos().catch(()=>null);if(my!==seq)return;if(ll)showMe(ll)}
+  const t=target(),to=[t.lat,t.lng];
+  if(!me){$('hint').textContent='Turn on GPS, then tap the location button to see routes.';frame([to]);return}
+  const list=veh==='train'?await trainRoutes(to,my):await roadRoutes(via?[me,via,to]:[me,to]);
+  if(my!==seq)return;
+  if(!list.length)throw new Error('none');
+  routes=list;paint();frame([...routes.flatMap(r=>r.pts),to]);
+ }catch(e){
+  if(my!==seq)return;
+  $('hint').textContent=veh==='train'&&!station?'Station names didn\'t load. Check your internet and tap Train again.':'No route to show. You can still start the trip.';
+  const t=target();frame([[t.lat,t.lng]]);
+ }finally{if(my===seq){loading=false;$('go').disabled=false}}
+}
+function addOption(list,r){if(r.pts.length>1&&list.length<3&&!list.some(o=>sameRoute(r.pts,o.pts)))list.push(r)}
+async function osrm(stops){
+ const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+stops.map(p=>p[1]+','+p[0]).join(';')+'?alternatives=3&overview=full&geometries=geojson');
+ const j=await r.json();
+ return j.routes.map(o=>({pts:o.geometry.coordinates.map(c=>[c[1],c[0]]),len:o.distance,min:Math.round(o.duration/60)}));
+}
+async function valhalla(stops){
+ const req={locations:stops.map((p,i)=>({lat:p[0],lon:p[1],type:i===0||i===stops.length-1?'break':'through'})),costing:'auto',alternates:2};
+ const r=await fetch('https://valhalla1.openstreetmap.de/route?json='+encodeURIComponent(JSON.stringify(req)));
+ const j=await r.json();
+ return [j,...(j.alternates||[])].map(o=>({pts:o.trip.legs.flatMap(l=>decode6(l.shape)),len:o.trip.summary.length*1000,min:Math.round(o.trip.summary.time/60)}));
+}
+async function roadRoutes(stops){
+ const got=await Promise.allSettled([osrm(stops),valhalla(stops)]),list=[];
+ got.forEach(g=>{if(g.status==='fulfilled')g.value.forEach(r=>addOption(list,r))});
+ return list;
+}
+async function trainRoutes(to,my){
+ const ways=await loadRail();if(my!==seq)return[];
+ const near=nearest(me),from=near.d<10000?[near.s.lat,near.s.lng]:me,used=new Set(),list=[];
+ for(let k=0;k<3;k++){
+  const r=railPath(ways,from,to,used);if(!r.path||r.path.length<2)break;
+  const len=pathLen(r.path);
+  if(!list.length||len<list[0].len*2)addOption(list,{pts:r.path,len,min:0,from:near.d<10000?near.s.n:null});
+  for(let i=1;i<r.path.length;i++)used.add(r.path[i-1].join()+'|'+r.path[i].join());
+ }
+ return list;
+}
+// name of the last station passed before the destination station
+function previousStation(pts){
+ if(!stations||!station)return null;
+ const along=[0];for(let i=1;i<pts.length;i++)along[i]=along[i-1]+hav(pts[i-1],pts[i]);
+ let best=null,at=-1;
+ for(const s of stations){
+  if(s.n===station.n||!pts.some(p=>Math.abs(p[0]-s.lat)<.05&&Math.abs(p[1]-s.lng)<.05))continue;
+  let d=Infinity,pos=0;
+  for(let i=1;i<pts.length;i++){const r=segDist([s.lat,s.lng],pts[i-1],pts[i]);if(r.d<d){d=r.d;pos=along[i-1]+r.t*(along[i]-along[i-1])}}
+  if(d<300&&pos>at&&pos<along[along.length-1]-300){at=pos;best=s.n}
+ }
+ return best;
+}
+
+// ---------- route choice, like a maps app ----------
+function labelPoint(i){
+ const p=routes[i].pts;if(routes.length<2)return p[Math.floor(p.length/2)];
+ let best=p[Math.floor(p.length/2)],far=-1;
+ for(let k=3;k<28;k++){
+  const q=p[Math.floor(k*(p.length-1)/30)];let d=Infinity;
+  routes.forEach((o,j)=>{if(j!==i)for(let n=1;n<o.pts.length;n++)d=Math.min(d,segDist(q,o.pts[n-1],o.pts[n]).d)});
+  if(d>far){far=d;best=q}
+ }
+ return best;
+}
+function paint(){
+ lineLayer.clearLayers();
+ const order=routes.map((r,i)=>i).sort((a,b)=>(a===sel)-(b===sel));
+ for(const i of order){
+  const on=i===sel,p=routes[i].pts,pick=()=>{if(!trip&&!pickVia&&i!==sel){sel=i;paint()}};
+  L.polyline(p,{color:on?'#171c80':'#6c78d8',weight:on?10:8,interactive:false}).addTo(lineLayer);
+  L.polyline(p,{color:on?'#3b41e8':'#c3caf8',weight:on?6:5,interactive:false}).addTo(lineLayer);
+  L.polyline(p,{opacity:0,weight:28,bubblingMouseEvents:false}).on('click',pick).addTo(lineLayer);
+ }
+ if(!trip)routes.forEach((r,i)=>{
+  const html='<div class="bubble'+(i===sel?' on':'')+'">'+(r.min?time(r.min):fmt(r.len))+(r.min?'<small>'+fmt(r.len)+'</small>':'')+'</div>';
+  L.marker(labelPoint(i),{icon:L.divIcon({html,className:'',iconSize:[0,0]}),zIndexOffset:i===sel?1000:500}).on('click',()=>{if(i!==sel){sel=i;paint()}}).addTo(lineLayer);
+ });
+ const r=routes[sel];$('info').textContent='';
+ const b=document.createElement('b'),s=document.createElement('span');
+ b.textContent=r.min?time(r.min):fmt(r.len);s.textContent=r.min?fmt(r.len)+' by road':veh==='train'&&r.from?'by rail from '+r.from+' station':'by rail';
+ $('info').append(b,s);
+ $('hint').textContent=routes.length>1?routes.length+' routes. Tap the one you\'ll travel on.':'';
+}
+
+// ---------- search and recent ----------
+function item(title,sub,fn){
+ const b=document.createElement('button'),t=document.createElement('b'),s=document.createElement('small');
+ t.textContent=title;s.textContent=sub;b.append(t,s);b.onclick=fn;return b;
+}
+async function search(){
+ const q=$('q').value.trim();if(!q)return;
+ const box=$('results');box.hidden=false;box.innerHTML='<p>Searching…</p>';$('q').blur();
+ const found=[];
+ if(veh==='train'){
+  try{(await loadStations()).filter(s=>s.n.toLowerCase().includes(q.toLowerCase())).slice(0,5).forEach(s=>found.push({name:s.n+' station',sub:'Train station',lat:s.lat,lng:s.lng}))}catch(e){}
+ }
+ try{
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=lk&accept-language=en&q='+encodeURIComponent(q));
+  (await r.json()).forEach(x=>{const p=x.display_name.split(', ');found.push({name:p[0],sub:p.slice(1,4).join(', '),lat:+x.lat,lng:+x.lon})});
+ }catch(e){if(!found.length){box.innerHTML='<p>Search needs internet. Check your connection and try again.</p>';return}}
+ box.innerHTML=found.length?'':'<p>No place found. Try a nearby town, or tap the map.</p>';
+ found.forEach(f=>box.append(item(f.name,f.sub,()=>{via=null;setDest({lat:f.lat,lng:f.lng,name:f.name})})));
+}
+$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+$('q').oninput=()=>{$('clear').hidden=!$('q').value};
+$('clear').onclick=clearDest;
+function drawRecent(){
+ const box=$('recent');box.innerHTML='';
+ load('bh_recent',[]).forEach(r=>box.append(item(r.name,'Recent trip',()=>setDest({...r}))));
+ box.querySelectorAll('button').forEach(b=>b.className='row');
+ box.querySelectorAll('small').forEach(s=>s.style.display='block');
+}
+map.on('click',e=>{
+ $('results').hidden=true;$('q').blur();
+ if(trip)return;
+ if(pickVia){pickVia=false;via=[e.latlng.lat,e.latlng.lng];update();return}
+ via=null;setDest({lat:e.latlng.lat,lng:e.latlng.lng,name:'Pinned place'});
+});
+$('viab').onclick=()=>{
+ if(via){via=null;update();return}
+ pickVia=true;$('sheet').classList.add('min');toast('Tap a town your road goes through');
+};
+$('grip').onclick=()=>$('sheet').classList.toggle('min');
+
+// ---------- mode and distance ----------
+function choices(box,list,current,fn){
+ box.innerHTML='';
+ list.forEach(([v,html])=>{const b=document.createElement('button');b.innerHTML=html;b.className=v===current?'on':'';b.onclick=()=>fn(v);box.append(b)});
+}
+function drawModes(){choices($('modes'),Object.entries(VH).map(([k,v])=>[k,v.i+v.n]),veh,k=>{veh=k;before=VH[k].d;via=null;save('bh_veh',k);drawModes();drawDist();drawStations();if(k==='train')loadStations().then(drawStations).catch(()=>{});update()})}
+function drawDist(){choices($('dist'),[500,1000,2000,3000,5000].map(d=>[d,d<1000?d+' m':d/1000+' km']),before,d=>{before=d;drawDist()})}
+
+// ---------- alarm sound ----------
+let snd=load('bh_snd',{uri:null,name:'Phone default'});
+function setSnd(v){snd=v;save('bh_snd',v);$('sn').textContent=v.name}
+async function pick(method){
+ if(!A){toast('Choosing a sound works in the Android app');return}
+ try{const r=await A[method]({uri:snd.uri});if(r&&r.uri)setSnd({uri:r.uri,name:r.name||'Selected sound'})}catch(e){toast('That sound could not be opened')}
+}
+$('soundrow').onclick=()=>$('sounds').hidden=false;
+$('sdone').onclick=()=>$('sounds').hidden=true;
+$('sdef').onclick=()=>{setSnd({uri:null,name:'Phone default'});toast('Using the phone default')};
+$('stone').onclick=()=>pick('pickTone');
+$('sfile').onclick=()=>pick('pickFile');
+function beep(f){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.6,n);g.gain.linearRampToValueAtTime(0,n+.4);o.connect(g);g.connect(ac.destination);o.start();o.stop(n+.4)}
+function startAlarm(){
+ if(alarmT)return;
+ $('atext').textContent=trip?$('to').textContent.replace('to ','Get ready to get off at '):'This is a test.';
+ $('alarm').hidden=false;let k=0,fallback=!A;
+ // during a real trip the background service plays the sound
+ if(A&&!trip)A.play(snd.uri?{uri:snd.uri}:{}).catch(()=>{fallback=true});
+ const ring=()=>{if(fallback)beep(k++%2?660:990);if(!trip&&navigator.vibrate)navigator.vibrate([400,150,400])};
+ ring();alarmT=setInterval(ring,800);
+}
+function hideAlarm(){clearInterval(alarmT);alarmT=null;$('alarm').hidden=true;if(navigator.vibrate)navigator.vibrate(0)}
+$('test').onclick=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();startAlarm()};
+$('ok').onclick=()=>{hideAlarm();if(A)A.stop().catch(()=>{});if(trip)endTrip()};
+
+// ---------- trip ----------
+function ask(text){
+ $('asktext').textContent=text;$('ask').hidden=false;
+ return new Promise(ok=>{const done=v=>{$('ask').hidden=true;ok(v)};$('yes').onclick=()=>done(true);$('no').onclick=()=>done(false)});
+}
+function showTrip(info){
+ trip=!!info;$('plan').hidden=trip;$('trip').hidden=!trip;$('top').hidden=trip;$('sheet').classList.remove('min');
+ clearInterval(poll);poll=null;
+ if(!trip){hideAlarm();return}
+ $('to').textContent='to '+info.name;$('left').textContent='…';$('state').textContent='Finding GPS…';
+ $('before').textContent=info.prev?'The station before yours is '+info.prev+'.':'';
+ $('me').innerHTML=VH[info.veh].i;total=info.total||0;progress(0);
+ poll=setInterval(refresh,2000);
+}
+function progress(p){const v=Math.max(0,Math.min(1,p))*100+'%';$('done').style.width=v;$('me').style.left=v}
+async function refresh(){
+ if(!trip||document.visibilityState!=='visible')return;
+ const st=await A.status();if(!trip)return;
+ if(!st.active){endTrip();return}
+ if(st.remaining>=0){
+  showMe([st.lat,st.lng]);$('left').textContent=fmt(st.remaining);
+  if(!total){total=st.remaining;save('bh_trip',{...load('bh_trip',{}),total})}
+  progress(1-st.remaining/total);
+  $('state').textContent=st.offRoute?'You\'re off the chosen route':st.stage?'Almost there. Get ready.':'You can sleep now';
+  if(st.offRoute)$('before').textContent='Showing the straight-line distance. The alarm still works.';
+ }
+ if(st.ringing)startAlarm();
+}
+$('go').onclick=async()=>{
+ if(!dest||loading)return;
+ if(!A){toast('Trips run in the Android app');return}
+ if(veh==='train'&&!station&&!await ask('No station found. Wake you near '+dest.name+' instead?'))return;
+ if(!routes.length&&!await ask('No route loaded. Use straight-line distance?'))return;
+ const t=target(),r=routes[sel],pts=r?r.pts:[];
+ if(G)await G.requestPermissions().catch(()=>{});
+ try{await A.startTrip({lat:t.lat,lng:t.lng,radius:before,uri:snd.uri,route:pts})}catch(e){toast(e.message||'The trip could not start');return}
+ const info={name:t.name,veh,route:pts,total:r?r.len:0,prev:veh==='train'&&r?previousStation(pts):null};
+ save('bh_trip',info);
+ save('bh_recent',[{...dest},...load('bh_recent',[]).filter(x=>x.name!==dest.name||x.name==='Pinned place'&&hav([x.lat,x.lng],[dest.lat,dest.lng])>500)].slice(0,3));
+ seq++;routes=r?[r]:[];sel=0;via=null;
+ showTrip(info);drawPins();if(r)paint();frame(pts.length?pts:[[t.lat,t.lng]]);
+};
+function endTrip(){if(A)A.stopTrip().catch(()=>{});showTrip(null);if(dest)update();else clearDest()}
+$('stop').onclick=endTrip;
+async function restore(){
+ if(!A)return;
+ const st=await A.status();if(!st.active)return;
+ const info=load('bh_trip',null);if(!info)return;
+ showTrip(info);
+ if(info.route.length>1){routes=[{pts:info.route,len:pathLen(info.route),min:0}];sel=0;paint();frame(info.route)}
+ refresh();
+}
+document.addEventListener('visibilitychange',refresh);
+drawModes();drawDist();setSnd(snd);drawRecent();restore();
+if(veh==='train')loadStations().then(drawStations).catch(()=>{});
+getPos().then(ll=>{showMe(ll);if(!dest&&!trip)map.setView(ll,13)}).catch(()=>{});
+</script>
+</body>
+</html>
